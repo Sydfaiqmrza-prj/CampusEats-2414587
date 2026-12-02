@@ -81,3 +81,20 @@ Keeping `orders` at the top level lets students query all their orders across ve
 
 3. Your personal feature: which Firestore path and fields hold its data, and which line of your code reads it? Paste that line.
 My personal feature (order notes per item) stores each note inside `orders/{orderId}` under the `items` array, where each object holds `itemId`, `name`, `price`, `qty`, and `note`. It is read live from Firestore in `subscribeToMyOrders` (`src/services/orders.js`) using the query line `const q = query(collection(db, 'orders'), where('studentUid', '==', uid))`. That query is passed into `onSnapshot` to stream updates into `useMyOrders`. Finally, `src/pages/OrdersPage.jsx` displays each saved note using `{item.note && <span className="order-note">Note: {item.note}</span>}`.
+
+## Week 7 Reflection
+
+1. Copy one rule from your `firestore.rules` (the order or the menu rule) and explain it line by line: who is allowed, and which condition stops everyone else.
+```rules
+match /menu/{itemId} {
+  allow read: if true;
+  allow write: if isAdmin() || (signedIn() && vendorOwner(vendorId) == request.auth.uid);
+}
+```
+Line 1 matches every menu item document inside a vendor's `menu` subcollection (`vendors/{vendorId}/menu/{itemId}`). Line 2 uses `allow read: if true` to let any visitor or student—even before logging in—view stall menus on the home and vendor pages. Line 3 restricts all writes (`create`, `update`, and `delete`) to users whose `users/{uid}` document has `role == 'admin'` (`isAdmin()`), or signed-in users whose `request.auth.uid` matches the `ownerUid` stored on the parent vendor document (`vendorOwner(vendorId) == request.auth.uid`). Any student or rival vendor fails both conditions because they are neither an admin nor the stall's owner, so Firestore stops their write with `permission-denied`[cite: 2].
+
+2. For `users`, `vendors`, `menu` and `orders`: who can read and who can write each one, according to your rules?
+For `users/{uid}`, only the matching user (`isUser(uid)`) or an admin can read the document, users can create only their own profile with `role == 'student'`, users can update their profile only if `role` stays unchanged while admins can update any user, and only admins can delete users. For `vendors/{vendorId}`, anyone can read approved stalls (`approved == true`) while admins and the stall's `ownerUid` can also read unapproved applications; signed-in users can create an unapproved stall (`approved == false`) with their own `ownerUid`, stall owners can update their stall without changing `approved` or `ownerUid`, and only admins can delete stalls. For `vendors/{vendorId}/menu/{itemId}`, everyone can read menu items (`if true`), while only the stall's `ownerUid` or an admin can create, edit, or delete them. For `orders/{orderId}`, only the student (`studentUid`), the stall owner (`vendorOwnerUid`), or an admin can read the order; students can create orders only with `status == 'Received'` and the stall's real `vendorOwnerUid`, vendors can update only `status`, and students can update only `pickupTime` or delete the order while `status == 'Received'` (preventing edits to `items` or item notes after checkout)[cite: 2].
+
+3. Why is hiding the vendor buttons in React not enough to stop a student changing a menu price? What actually stops it?
+Hiding vendor links in `Header.jsx` or wrapping routes in `<RoleRoute>` only controls what React renders inside the user's browser on the client side. Because the Firebase configuration is exposed in the frontend bundle, any student can open Chrome DevTools (`F12`) and run `updateDoc()` directly from the browser console against `vendors/{vendorId}/menu/{itemId}` to lower a dish's price. Real security is enforced on Google's servers by `firestore.rules`, which evaluates every incoming database request against `request.auth.uid` and the user's Firestore role before touching any data. Even if someone bypasses the React UI completely, Firestore rejects unauthorized writes at the server boundary with `permission-denied`[cite: 2].

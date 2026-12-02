@@ -11,7 +11,8 @@ import {
 } from 'firebase/firestore'
 import { db } from '../firebase.js'
 
-// Creates one order document per vendor in the cart using a single batch
+export const STATUSES = ['Received', 'Preparing', 'Ready', 'Collected']
+
 export async function placeOrders(user, cart, details) {
   const byVendor = new Map()
   for (const line of cart) {
@@ -30,6 +31,7 @@ export async function placeOrders(user, cart, details) {
       pickupTime: details.pickupTime,
       vendorId,
       vendorName: lines[0].item.vendorName ?? 'CampusEats Vendor',
+      vendorOwnerUid: lines[0].item.vendorOwnerUid ?? null,
       items: lines.map(({ item, qty, note = '' }) => ({
         itemId: item.id,
         name: item.name,
@@ -45,7 +47,6 @@ export async function placeOrders(user, cart, details) {
   await batch.commit()
 }
 
-// Live listener for the signed-in student's orders (newest first)
 export function subscribeToMyOrders(uid, onData, onError) {
   const q = query(collection(db, 'orders'), where('studentUid', '==', uid))
   return onSnapshot(
@@ -63,12 +64,31 @@ export function subscribeToMyOrders(uid, onData, onError) {
   )
 }
 
-// Update pickup time while status is Received
+export function subscribeToVendorOrders(ownerUid, onData, onError) {
+  const q = query(collection(db, 'orders'), where('vendorOwnerUid', '==', ownerUid))
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const orders = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))
+      orders.sort(
+        (a, b) =>
+          (b.createdAt?.toMillis?.() ?? Date.now()) -
+          (a.createdAt?.toMillis?.() ?? Date.now()),
+      )
+      onData(orders)
+    },
+    onError,
+  )
+}
+
+export function updateOrderStatus(orderId, status) {
+  return updateDoc(doc(db, 'orders', orderId), { status })
+}
+
 export function changePickupTime(orderId, pickupTime) {
   return updateDoc(doc(db, 'orders', orderId), { pickupTime })
 }
 
-// Delete order document while status is Received
 export function cancelOrder(orderId) {
   return deleteDoc(doc(db, 'orders', orderId))
 }

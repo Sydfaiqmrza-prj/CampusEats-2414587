@@ -179,6 +179,14 @@ textarea {
   font-weight: 700;
 }
 
+.photo {
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
 .status {
   display: inline-block;
   margin-top: 0.45rem;
@@ -485,4 +493,35 @@ textarea {
   margin-top: 0;
   padding: 0.35rem 0.85rem;
   font-size: 0.85rem;
+}
+
+/* Week 7: Vendor Dashboard & Admin Row */
+.dash-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 720px) {
+  .dash-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.tag {
+  margin: 0;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--green);
+  font-size: 0.8rem;
+  font-weight: 700;
 }

@@ -38,3 +38,9 @@ Add a new section every week, before you tag. Did not use AI? Write "None" under
 - What I asked for: How to connect Cloud Firestore in `firebase.js`, build `vendors.js` and `orders.js` services using `onSnapshot` and `writeBatch`, seed `vendors.json`, and store Digit 7 item notes inside order documents.
 - What I kept, changed or rejected, and why:** I kept the services-layer separation, `writeBatch` multi-vendor order creation, and `OrderStatus`/`OrderActions` components, while adding `note: note.trim()` to each item object in `placeOrders` so item notes save in Firestore and render on `OrdersPage`.
 - **One thing the AI got wrong and how I fixed it:** The initial snippet omitted `vendorId` inside `subscribeToMenu` and lacked a fallback while `serverTimestamp()` is still pending (`null`), which I fixed by returning `{ id: d.id, vendorId, ...d.data() }` and checking `order.createdAt ? order.createdAt.toDate().toLocaleString('en-MY') : 'just now'`.
+
+## Week 7
+- Tool(s):ChatGPT
+- What I asked for: How to implement user roles (`student`, `vendor`, `admin`) with `RoleRoute`, build the vendor dashboard (`DashboardPage`, `VendorOrders`, `MenuManager`) and admin approval (`AdminPage`), display Digit 7 per-item order notes for vendors, and lock down `firestore.rules`.
+- What I kept, changed or rejected, and why: I kept the role-gated routing, `writeBatch` vendor approval in `vendors.js`, live order status updates in `VendorOrders.jsx`, and `firestore.rules`, while adding per-item `note` rendering on the vendor order cards and restricting student order updates to `pickupTime` only.
+- One thing the AI got wrong and how I fixed it: It told me to pick `number` as the field type in Firebase Rules Playground when testing a menu `price` edit, which does not exist in the UI, so I used `int64` instead and tested with a non-admin student UID (`student-test-uid`) so the rule properly returned `Simulated write denied`.
