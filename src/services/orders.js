@@ -1,94 +1,97 @@
 import {
   collection,
   doc,
-  onSnapshot,
+  writeBatch,
   query,
   where,
+  onSnapshot,
   serverTimestamp,
-  writeBatch,
   updateDoc,
-  deleteDoc,
 } from 'firebase/firestore'
 import { db } from '../firebase.js'
 
 export const STATUSES = ['Received', 'Preparing', 'Ready', 'Collected']
 
-export async function placeOrders(user, cart, details) {
-  const byVendor = new Map()
+function newestFirst(items) {
+  return [...items].sort((a, b) => {
+    const aTime = a.createdAt?.toMillis?.() ?? Date.now()
+    const bTime = b.createdAt?.toMillis?.() ?? Date.now()
+    return bTime - aTime
+  })
+}
+
+export function placeOrders(user, cart, details = {}) {
+  const batch = writeBatch(db)
+  const grouped = new Map()
+
   for (const line of cart) {
-    const vendorId = line.item.vendorId ?? 'unknown'
-    const lines = byVendor.get(vendorId) ?? []
-    byVendor.set(vendorId, [...lines, line])
+    const item = line.item ?? line
+    const vendorId = item.vendorId || 'default'
+    if (!grouped.has(vendorId)) grouped.set(vendorId, [])
+    grouped.get(vendorId).push({
+      ...item,
+      qty: Number(line.qty ?? item.qty ?? 1),
+      note: line.note ?? item.note ?? '',
+    })
   }
 
-  const batch = writeBatch(db)
-  for (const [vendorId, lines] of byVendor) {
-    const ref = doc(collection(db, 'orders'))
-    batch.set(ref, {
+  for (const [vendorId, items] of grouped.entries()) {
+    const orderRef = doc(collection(db, 'orders'))
+    const total = items.reduce(
+      (sum, item) => sum + Number(item.price || 0) * Number(item.qty || 1),
+      0,
+    )
+    batch.set(orderRef, {
       studentUid: user.uid,
-      studentName: details.name,
-      mahallah: details.mahallah,
-      pickupTime: details.pickupTime,
+      studentName: details.name || user.displayName || '',
+      mahallah: details.mahallah || '',
       vendorId,
-      vendorName: lines[0].item.vendorName ?? 'CampusEats Vendor',
-      vendorOwnerUid: lines[0].item.vendorOwnerUid ?? null,
-      items: lines.map(({ item, qty, note = '' }) => ({
-        itemId: item.id,
+      vendorOwnerUid: items[0]?.vendorOwnerUid ?? null,
+      vendorName: items[0]?.vendorName || vendorId,
+      pickupTime: details.pickupTime || '',
+      items: items.map((item) => ({
+        id: item.id,
         name: item.name,
-        price: item.price,
-        qty,
-        note: note.trim(),
+        price: Number(item.price || 0),
+        qty: Number(item.qty || 1),
+        note: item.note || '',
       })),
-      total: lines.reduce((sum, { item, qty }) => sum + item.price * qty, 0),
+      total,
       status: 'Received',
       createdAt: serverTimestamp(),
     })
   }
-  await batch.commit()
+
+  return batch.commit()
 }
 
-export function subscribeToMyOrders(uid, onData, onError) {
-  const q = query(collection(db, 'orders'), where('studentUid', '==', uid))
+function subscribeWhere(field, value, onData, onError) {
+  const q = query(collection(db, 'orders'), where(field, '==', value))
   return onSnapshot(
     q,
-    (snapshot) => {
-      const orders = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))
-      orders.sort(
-        (a, b) =>
-          (b.createdAt?.toMillis?.() ?? Date.now()) -
-          (a.createdAt?.toMillis?.() ?? Date.now()),
+    { includeMetadataChanges: true },
+    (snap) => {
+      const orders = newestFirst(
+        snap.docs.map((d) => ({
+          id: d.id,
+          ...d.data(),
+          pending: d.metadata.hasPendingWrites,
+        })),
       )
-      onData(orders)
+      onData(orders, snap.metadata.fromCache)
     },
     onError,
   )
+}
+
+export function subscribeMyOrders(userId, onData, onError) {
+  return subscribeWhere('studentUid', userId, onData, onError)
 }
 
 export function subscribeToVendorOrders(ownerUid, onData, onError) {
-  const q = query(collection(db, 'orders'), where('vendorOwnerUid', '==', ownerUid))
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const orders = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))
-      orders.sort(
-        (a, b) =>
-          (b.createdAt?.toMillis?.() ?? Date.now()) -
-          (a.createdAt?.toMillis?.() ?? Date.now()),
-      )
-      onData(orders)
-    },
-    onError,
-  )
+  return subscribeWhere('vendorOwnerUid', ownerUid, onData, onError)
 }
 
 export function updateOrderStatus(orderId, status) {
   return updateDoc(doc(db, 'orders', orderId), { status })
-}
-
-export function changePickupTime(orderId, pickupTime) {
-  return updateDoc(doc(db, 'orders', orderId), { pickupTime })
-}
-
-export function cancelOrder(orderId) {
-  return deleteDoc(doc(db, 'orders', orderId))
 }

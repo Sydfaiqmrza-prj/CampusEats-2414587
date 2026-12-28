@@ -1,51 +1,45 @@
 import { useMyOrders } from '../hooks/useMyOrders.js'
-import OrderStatus from '../components/OrderStatus.jsx'
-import OrderActions from '../components/OrderActions.jsx'
-import { Loading, ErrorMessage } from '../components/Status.jsx'
 
-export default function OrdersPage() {
-  const { orders, loading, error } = useMyOrders()
+function OrdersPage() {
+  const { orders, loading, error, fromCache } = useMyOrders()
 
-  if (loading) return <Loading />
-  if (error) {
-    return <ErrorMessage message={error} onRetry={() => window.location.reload()} />
-  }
-  if (orders.length === 0) {
-    return <p className="muted">No orders yet.</p>
-  }
+  if (loading) return <p>Loading orders...</p>
+  if (error) return <p className="field-error">{error}</p>
 
   return (
     <section>
-      <h2 className="section-title">My orders</h2>
-      <p className="muted" style={{ marginBottom: '1rem' }}>
-        Status updates appear here live.
-      </p>
-      <ul className="order-list">
+      <h1>My orders</h1>
+      <p className="muted">Status updates appear here live.</p>
+      {fromCache && (
+        <p className="cache-note">Saved copy from your last connection.</p>
+      )}
+      <div className="orders-list">
         {orders.map((order) => (
-          <li key={order.id} className="card">
-            <p className="cart-name">
-              {order.vendorName} &middot; pickup {order.pickupTime}
-            </p>
-            <ul className="orders-items">
-              {order.items.map((item, idx) => (
-                <li key={item.itemId ?? idx}>
-                  {item.qty}&times; {item.name}
-                  {item.note && <span className="order-note">Note: {item.note}</span>}
+          <article key={order.id} className="order-card">
+            <h2>
+              {order.vendorName}
+              {order.pickupTime ? ` · pickup ${order.pickupTime}` : ''}
+            </h2>
+            {order.pending && (
+              <p className="pending-note">
+                Waiting to send: it will go automatically when you are online.
+              </p>
+            )}
+            <ul>
+              {(order.items || []).map((item, i) => (
+                <li key={`${order.id}-${i}`}>
+                  {item.qty}x {item.name}
+                  {item.note ? ` — Note: ${item.note}` : ''}
                 </li>
               ))}
             </ul>
-            <p className="muted">
-              Placed{' '}
-              {order.createdAt
-                ? order.createdAt.toDate().toLocaleString('en-MY')
-                : 'just now'}
-            </p>
-            <p className="price">RM {order.total.toFixed(2)}</p>
-            <OrderStatus status={order.status} />
-            {order.status === 'Received' && <OrderActions order={order} />}
-          </li>
+            <p>RM {Number(order.total || 0).toFixed(2)}</p>
+            <span className="status-badge">{order.status}</span>
+          </article>
         ))}
-      </ul>
+      </div>
     </section>
   )
 }
+
+export default OrdersPage

@@ -1,81 +1,91 @@
 import { useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
-import { useAuth } from '../hooks/useAuth.js'
-import { authErrorMessage } from '../authErrors.js'
+import { Link, useNavigate } from 'react-router'
+import {
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  GoogleAuthProvider,
+} from 'firebase/auth'
+import { auth } from '../firebase.js'
+import { useOnlineStatus } from '../hooks/useOnlineStatus.js'
 
 function LoginPage() {
-  const { login, loginWithGoogle } = useAuth()
+  const online = useOnlineStatus()
   const navigate = useNavigate()
-  const location = useLocation()
-  const goTo = location.state?.from ?? '/'
-
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
 
-  async function handleSubmit(event) {
-    event.preventDefault()
+  async function handleSubmit(e) {
+    e.preventDefault()
+    if (!online) return
     setError('')
     setBusy(true)
     try {
-      await login(email, password)
-      navigate(goTo, { replace: true })
+      await signInWithEmailAndPassword(auth, email, password)
+      navigate('/')
     } catch (err) {
-      setError(authErrorMessage(err))
+      setError(err.message || 'Could not log in.')
     } finally {
       setBusy(false)
     }
   }
 
   async function handleGoogle() {
+    if (!online) return
     setError('')
+    setBusy(true)
     try {
-      await loginWithGoogle()
-      navigate(goTo, { replace: true })
+      await signInWithPopup(auth, new GoogleAuthProvider())
+      navigate('/')
     } catch (err) {
-      setError(authErrorMessage(err))
+      setError(err.message || 'Google sign-in failed.')
+    } finally {
+      setBusy(false)
     }
   }
 
   return (
     <section className="auth-page">
-      <form className="card form" onSubmit={handleSubmit}>
-        <h2>Log in</h2>
-        <label htmlFor="email">Email</label>
-        <input
-          id="email"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-        <label htmlFor="password">Password</label>
-        <input
-          id="password"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-        {error && (
-          <p className="field-error" role="alert">
-            {error}
-          </p>
-        )}
-        <button type="submit" className="btn" disabled={busy}>
+      <h1>Log in</h1>
+      {!online && (
+        <p className="field-error">You need a connection to log in.</p>
+      )}
+      {error && <p className="field-error">{error}</p>}
+      <form onSubmit={handleSubmit} className="auth-form">
+        <label>
+          Email
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+        </label>
+        <label>
+          Password
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </label>
+        <button type="submit" className="btn" disabled={busy || !online}>
           {busy ? 'Logging in...' : 'Log in'}
         </button>
-        <button type="button" className="btn btn-outline" onClick={handleGoogle}>
+        <button
+          type="button"
+          className="btn btn-outline"
+          onClick={handleGoogle}
+          disabled={busy || !online}
+        >
           Continue with Google
         </button>
-        <p className="muted">
-          No account?{' '}
-          <Link to="/register" state={location.state}>
-            Register
-          </Link>
-        </p>
       </form>
+      <p>
+        Need an account? <Link to="/register">Register</Link>
+      </p>
     </section>
   )
 }

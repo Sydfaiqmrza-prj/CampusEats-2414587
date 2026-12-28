@@ -1,91 +1,95 @@
 import { useState } from 'react'
-import { useSubscription } from '../hooks/useSubscription.js'
-import {
-  subscribeToMenu,
-  addMenuItem,
-  setItemAvailable,
-  deleteMenuItem,
-} from '../services/vendors.js'
+import { useOnlineStatus } from '../hooks/useOnlineStatus.js'
 
-const EMPTY = { name: '', description: '', price: '', category: '', photoUrl: '' }
+const EMPTY = { name: '', price: '', imageUrl: '' }
 
-function MenuManager({ vendorId }) {
-  const { data: menu } = useSubscription(subscribeToMenu, [vendorId], [])
+function MenuManager({ vendorId, addMenuItem }) {
+  const online = useOnlineStatus()
   const [values, setValues] = useState(EMPTY)
+  const [note, setNote] = useState('')
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
 
-  const handleChange = (e) =>
-    setValues((prev) => ({ ...prev, [e.target.name]: e.target.value }))
-
-  async function handleAdd(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
-    const price = Number(values.price)
-    if (!values.name.trim() || !(price > 0)) {
-      return setError('Name and a price above 0 are required.')
-    }
     setError('')
-    try {
-      await addMenuItem(vendorId, { ...values, name: values.name.trim(), price })
+    setNote('')
+
+    const price = Number(values.price)
+    if (!values.name.trim() || Number.isNaN(price) || price <= 0) {
+      setError('Enter a valid item name and price.')
+      return
+    }
+
+    const item = {
+      ...values,
+      name: values.name.trim(),
+      price,
+    }
+
+    if (!online) {
+      addMenuItem(vendorId, item, null).catch((err) =>
+        console.error('Not sent:', err),
+      )
       setValues(EMPTY)
+      e.target.reset()
+      setNote('Saved on this device. It will sync when you are back online.')
+      return
+    }
+
+    setSaving(true)
+    try {
+      await addMenuItem(vendorId, item, null)
+      setValues(EMPTY)
+      e.target.reset()
     } catch (err) {
-      setError(err.message)
+      setError(err.message || 'Could not add menu item.')
+    } finally {
+      setSaving(false)
     }
   }
 
   return (
-    <div className="dash-grid">
-      <div className="card">
-        <h3>Menu</h3>
-        <ul className="cart-list">
-          {menu.map((item) => (
-            <li key={item.id} className="cart-line">
-              <div>
-                <p className="cart-name">{item.name}</p>
-                <p className="muted">RM {Number(item.price).toFixed(2)}</p>
-              </div>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={item.available}
-                  onChange={(e) => setItemAvailable(vendorId, item.id, e.target.checked)}
-                />{' '}
-                Available
-              </label>
-              <button
-                type="button"
-                className="link danger"
-                onClick={() => deleteMenuItem(vendorId, item.id)}
-              >
-                Delete
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <form className="card form" onSubmit={handleAdd}>
-        <h3>Add an item</h3>
-        {['name', 'description', 'price', 'category', 'photoUrl'].map((f) => (
-          <input
-            key={f}
-            name={f}
-            placeholder={f === 'photoUrl' ? 'Photo link (optional)' : f}
-            type={f === 'price' ? 'number' : 'text'}
-            step={f === 'price' ? '0.01' : undefined}
-            value={values[f]}
-            onChange={handleChange}
-          />
-        ))}
-        {error && (
-          <p className="field-error" role="alert">
-            {error}
-          </p>
-        )}
-        <button type="submit" className="btn">
-          Add item
-        </button>
-      </form>
-    </div>
+    <form onSubmit={handleSubmit} className="menu-manager">
+      {error && <p className="field-error">{error}</p>}
+      <label>
+        Item name
+        <input
+          type="text"
+          value={values.name}
+          onChange={(e) => setValues((v) => ({ ...v, name: e.target.value }))}
+          required
+        />
+      </label>
+      <label>
+        Price (RM)
+        <input
+          type="number"
+          step="0.01"
+          value={values.price}
+          onChange={(e) => setValues((v) => ({ ...v, price: e.target.value }))}
+          required
+        />
+      </label>
+      <label>
+        Image URL
+        <input
+          type="url"
+          value={values.imageUrl}
+          onChange={(e) =>
+            setValues((v) => ({ ...v, imageUrl: e.target.value }))
+          }
+        />
+      </label>
+      {note && (
+        <p className="pending-note" role="status">
+          {note}
+        </p>
+      )}
+      <button type="submit" className="btn" disabled={saving}>
+        {saving ? 'Adding...' : 'Add item'}
+      </button>
+    </form>
   )
 }
 
