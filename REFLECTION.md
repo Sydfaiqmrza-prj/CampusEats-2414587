@@ -109,3 +109,7 @@ After building the production bundle with `npm run build`, I ran `firebase login
 
 3. One decision from Weeks 5-8 you would make differently now, and why.
 From Weeks 5–8, I would separate pure domain logic like `formatItemNote` and `addLineWithNote` into `src/features.js` earlier during Week 6 instead of keeping note trimming and cart state updates inline inside context and components. Extracting pure functions early makes unit testing with Vitest faster and cleaner without needing React context or Firebase mocks for every logic check. It also keeps UI components focused on rendering and user events while making future feature updates safer to verify.
+
+## Week 9 Reflection
+
+## Week 10 Reflection

@@ -30,3 +30,12 @@ The React Compiler is not enabled on this template because of its impact on dev 
 If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
 
 Firebase project ID: campuseats-2414587
+
+## Offline behaviour
+| Request | Handled by | Strategy | Why |
+| --- | --- | --- | --- |
+| App shell (HTML, JS, CSS) | Workbox precache | Precache (revisioned) | Loads the app shell and lazy routes (`DashboardPage`, `AdminPage`) offline |
+| Page URLs (`/`, `/vendor/:id`, `/orders`) | `navigateFallback` | `/index.html` fallback | SPA routes and per-item order notes on `/orders` still open offline |
+| `/__/auth/` (Google sign-in) | `navigateFallbackDenylist` | Network only | OAuth/auth redirects require a live network connection |
+| Menu photos (links) | `menu-images` | `CacheFirst` (30 days, max 60, status 0/200) | Photos rarely change; avoids re-downloading and saves mobile data |
+| Firestore and Auth | Not the worker | Bypassed (Firestore cache in W11) | Live queries and auth tokens stay outside SW caching |
